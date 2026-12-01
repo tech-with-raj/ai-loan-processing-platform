@@ -15,7 +15,22 @@ from app.services.document_service import (
     DocumentService,
     MAX_DOCUMENT_SIZE_BYTES,
 )
+
 from app.services.loan_application_service import LoanApplicationService
+
+
+from io import BytesIO
+from unittest.mock import Mock
+
+import pytest
+
+from app.exceptions import (
+    DocumentTooLargeError,
+    InvalidDocumentContentTypeError,
+    InvalidDocumentSignatureError,
+    UnsupportedDocumentTypeError,
+)
+from app.services.document_service import DocumentService
 
 
 def create_customer(db_session):
@@ -304,3 +319,75 @@ def test_generate_storage_key(document_service):
     )
 
     assert storage_key == f"documents/{document_id}.pdf"
+
+
+def test_valid_pdf_document(document_service):
+    file_obj = BytesIO(b"%PDF-1.7 test document")
+
+    extension = document_service.validate_document(
+        file_obj=file_obj,
+        filename="identity.pdf",
+        content_type="application/pdf",
+    )
+
+    assert extension == ".pdf"
+
+
+def test_valid_png_document(document_service):
+    file_obj = BytesIO(
+        b"\x89PNG\r\n\x1a\n" + b"test image"
+    )
+
+    extension = document_service.validate_document(
+        file_obj=file_obj,
+        filename="identity.png",
+        content_type="image/png",
+    )
+
+    assert extension == ".png"
+
+
+def test_reject_unsupported_extension(document_service):
+    file_obj = BytesIO(b"some content")
+
+    with pytest.raises(UnsupportedDocumentTypeError):
+        document_service.validate_document(
+            file_obj=file_obj,
+            filename="identity.exe",
+            content_type="application/octet-stream",
+        )
+
+
+def test_reject_invalid_content_type(document_service):
+    file_obj = BytesIO(b"%PDF-1.7 test document")
+
+    with pytest.raises(InvalidDocumentContentTypeError):
+        document_service.validate_document(
+            file_obj=file_obj,
+            filename="identity.pdf",
+            content_type="image/png",
+        )
+
+
+def test_reject_invalid_file_signature(document_service):
+    file_obj = BytesIO(b"not a real pdf")
+
+    with pytest.raises(InvalidDocumentSignatureError):
+        document_service.validate_document(
+            file_obj=file_obj,
+            filename="identity.pdf",
+            content_type="application/pdf",
+        )
+
+
+def test_reject_file_larger_than_5_mb(document_service):
+    file_obj = BytesIO(
+        b"%PDF-" + b"a" * (5 * 1024 * 1024)
+    )
+
+    with pytest.raises(DocumentTooLargeError):
+        document_service.validate_document(
+            file_obj=file_obj,
+            filename="large.pdf",
+            content_type="application/pdf",
+        )

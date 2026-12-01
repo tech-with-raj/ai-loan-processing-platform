@@ -4,7 +4,7 @@ from decimal import Decimal
 from enum import Enum
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
-from app.enums import ApplicationStatus
+from app.enums import ApplicationStatus, DocumentStatus
 
 
 class LoanType(str, Enum):
@@ -70,3 +70,14 @@ class LoanApplicationResponse(BaseModel):
     model_config = {
         "from_attributes": True
     }
+
+
+class DocumentResponse(BaseModel):
+    document_id: uuid.UUID
+    application_id: uuid.UUID
+    original_filename: str
+    content_type: str
+    status: DocumentStatus
+    created_at: datetime
+
+    model_config = {"from_attributes": True}

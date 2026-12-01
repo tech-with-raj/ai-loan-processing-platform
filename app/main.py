@@ -1,20 +1,23 @@
 import uuid
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile, status
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from app.config import API_KEY
 from app.database import get_db
+from app.dependencies import get_document_service
 from app.models import Customer, LoanApplication
 from app.schemas import (
     CustomerCreate,
     CustomerResponse,
+    DocumentResponse,
     LoanApplicationCreate,
     LoanApplicationResponse,
     LoanApplicationStatusUpdate,
 )
 from app.services.customer_service import CustomerService
+from app.services.document_service import DocumentService
 from app.services.loan_application_service import LoanApplicationService
 from app.exception_handlers import register_exception_handlers
 
@@ -139,3 +142,36 @@ def update_application_status(
         application_id,
         status_update.status,
     )
+
+
+@app.post(
+    "/applications/{application_id}/documents",
+    response_model=DocumentResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_api_key)],
+)
+def upload_document(
+    application_id: uuid.UUID,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    document_service: DocumentService = Depends(get_document_service),
+):
+    if not file.filename:
+        raise HTTPException(
+            status_code=400,
+            detail="Filename is required",
+        )
+
+    try:
+        document = document_service.upload_document(
+            db=db,
+            application_id=application_id,
+            file_obj=file.file,
+            filename=file.filename,
+            content_type=file.content_type or "",
+        )
+
+        return document
+
+    finally:
+        file.file.close()
